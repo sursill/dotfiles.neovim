@@ -77,12 +77,53 @@ vim.keymap.set("n", "<C-Down>", ":resize -2<CR>")
 vim.keymap.set("n", "<C-Left>", ":vertical resize -2<CR>")
 vim.keymap.set("n", "<C-Right>", ":vertical resize +2<CR>")
 
--- Copy current buffer relative path
+local function copy_relative_path(from_git_root)
+  local path = vim.api.nvim_buf_get_name(0)
+  if vim.bo.buftype ~= '' or path == '' or path:match('^%a[%w+.-]*://') or vim.fn.isdirectory(path) == 1 then
+    vim.notify('Current buffer is not a file', vim.log.levels.WARN)
+    return
+  end
+
+  local base = vim.fn.getcwd()
+  if from_git_root then
+    base = vim.fs.root(vim.fs.dirname(path), '.git')
+    if not base then
+      vim.notify('No Git root for current file', vim.log.levels.WARN)
+      return
+    end
+  end
+
+  path = vim.fs.normalize(path, { expand_env = false })
+  base = vim.fs.normalize(base, { expand_env = false })
+  local upward = ''
+  while true do
+    local prefix = vim.endswith(base, '/') and base or base .. '/'
+    if vim.startswith(path, prefix) then
+      vim.fn.setreg('+', upward .. path:sub(#prefix + 1))
+      return
+    end
+    local parent = vim.fs.dirname(base)
+    if parent == base then
+      vim.notify('Paths have no common root', vim.log.levels.WARN)
+      return
+    end
+    base = parent
+    upward = upward .. '../'
+  end
+end
+
 vim.keymap.set(
   "n",
   "<leader>dr",
-  function () vim.fn.setreg('+', vim.fn.expand('%')) end,
-  { desc = 'Copy [D]ocument [R]elative path' }
+  function () copy_relative_path(false) end,
+  { desc = 'Copy [D]ocument path [R]elative to cwd' }
+)
+
+vim.keymap.set(
+  "n",
+  "<leader>dg",
+  function () copy_relative_path(true) end,
+  { desc = 'Copy [D]ocument path relative to [G]it root' }
 )
 
 -- Copy current buffer absolute path
